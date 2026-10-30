@@ -1,0 +1,47 @@
+# PostgreSQL 13.1 with the STATS-CEB cardinality-injection patch and pg_hint_plan.
+# Built optimized and without assertions so runtimes are comparable to a stock server.
+FROM debian:bookworm-slim
+
+ARG PG_VERSION=13.1
+ARG PG_SHA256=12345c83b89aa29808568977f5200d6da00f88a035517f925293355432ffe61f
+ARG PG_HINT_PLAN_TAG=REL13_1_3_9
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential bison flex libreadline-dev zlib1g-dev \
+        ca-certificates wget git patch bzip2 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY patches/ /tmp/patches/
+
+RUN cd /tmp \
+    && wget -q https://ftp.postgresql.org/pub/source/v${PG_VERSION}/postgresql-${PG_VERSION}.tar.bz2 \
+    && echo "${PG_SHA256}  postgresql-${PG_VERSION}.tar.bz2" | sha256sum -c - \
+    && tar xjf postgresql-${PG_VERSION}.tar.bz2 \
+    && cd postgresql-${PG_VERSION} \
+    && for p in /tmp/patches/*.patch; do patch -p1 < "$p"; done \
+    && ./configure --prefix=/usr/local/pgsql --without-icu CFLAGS="-O2" \
+    && make -j"$(nproc)" \
+    && make install \
+    && cd contrib && make -j"$(nproc)" && make install \
+    && cd /tmp \
+    && git clone -q --depth 1 --branch ${PG_HINT_PLAN_TAG} https://github.com/ossc-db/pg_hint_plan.git \
+    && cd pg_hint_plan \
+    && make PG_CONFIG=/usr/local/pgsql/bin/pg_config \
+    && make PG_CONFIG=/usr/local/pgsql/bin/pg_config install \
+    && rm -rf /tmp/postgresql-* /tmp/pg_hint_plan /tmp/patches
+
+ENV PATH=/usr/local/pgsql/bin:$PATH \
+    PGDATA=/var/lib/postgresql/data
+
+RUN groupadd -r postgres --gid=999 \
+    && useradd -r -g postgres --uid=999 --home-dir=/var/lib/postgresql --shell=/bin/bash postgres \
+    && mkdir -p "$PGDATA" /estimates \
+    && chown -R postgres:postgres /var/lib/postgresql /estimates
+
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+USER postgres
+EXPOSE 5432
+ENTRYPOINT ["entrypoint.sh"]
+CMD ["postgres"]

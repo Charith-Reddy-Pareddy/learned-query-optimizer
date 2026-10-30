@@ -1,0 +1,75 @@
+--- a/src/backend/optimizer/path/costsize.c
++++ b/src/backend/optimizer/path/costsize.c
+@@ -109,6 +109,8 @@
+ #define CARD_EST_QUERY_NUM 10000
+ static double card_ests[CARD_EST_QUERY_NUM] = {0.0};
+ static double join_card_ests[CARD_EST_QUERY_NUM] = {0.0};
++static int  n_card_ests = 0;
++static int  n_join_card_ests = 0;
+ int         query_no = 0;
+ int         join_est_no = 0;
+ bool        ml_cardest_enabled = false;
+@@ -424,13 +426,21 @@
+     FILE* fp = fopen(filename, "r");
+     double card_est;
+     int query_cnt = 0;
++
++    if (fp == NULL)
++        ereport(ERROR, (errmsg("could not open single-table estimate file \"%s\"", filename)));
+ 
+     while (fscanf(fp, "%lf", &card_est) == 1){
++        if (query_cnt >= CARD_EST_QUERY_NUM) {
++            fclose(fp);
++            ereport(ERROR, (errmsg("estimate file \"%s\" has more than %d lines", filename, CARD_EST_QUERY_NUM)));
++        }
+         card_ests[query_cnt] = card_est;
+         query_cnt += 1;
+     }
+ 
+     fclose(fp);
++    n_card_ests = query_cnt;
+ }
+ 
+ static void
+@@ -440,13 +450,21 @@
+ 
+     double card_est;
+     int cnt = 0;
++
++    if (fp == NULL)
++        ereport(ERROR, (errmsg("could not open join estimate file \"%s\"", filename)));
+ 
+     while (fscanf(fp, "%lf", &card_est) == 1){
++        if (cnt >= CARD_EST_QUERY_NUM) {
++            fclose(fp);
++            ereport(ERROR, (errmsg("estimate file \"%s\" has more than %d lines", filename, CARD_EST_QUERY_NUM)));
++        }
+         join_card_ests[cnt] = card_est;
+         cnt += 1;
+     }
+ 
+     fclose(fp);
++    n_join_card_ests = cnt;
+ }
+ 
+ int
+@@ -4944,6 +4962,9 @@
+             read_from_fspn_estimate(ml_cardest_fname);
+         }
+ 
++        if (query_no >= n_card_ests)
++            ereport(ERROR, (errmsg("planner asked for single-table estimate %d but \"%s\" has only %d lines",
++                                   query_no, ml_cardest_fname, n_card_ests)));
+         double new_nrows = card_ests[query_no];
+ 
+         if (debug_card_est) {
+@@ -5246,6 +5267,9 @@
+         if (join_est_no == 0) {
+             read_from_fspn_join_estimate(ml_joinest_fname);
+         }
++        if (join_est_no >= n_join_card_ests)
++            ereport(ERROR, (errmsg("planner asked for join estimate %d but \"%s\" has only %d lines",
++                                   join_est_no, ml_joinest_fname, n_join_card_ests)));
+         double join_est = join_card_ests[join_est_no];
+ //        printf("Read Join Est from File: %d join_est: %f\n", join_est_no, join_est);
+ 
