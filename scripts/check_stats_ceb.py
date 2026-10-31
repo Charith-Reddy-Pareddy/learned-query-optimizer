@@ -6,8 +6,10 @@ per-query timeout and reports matches, mismatches and timeouts.
 import argparse
 import subprocess
 import sys
+from pathlib import Path
 
-WORKLOAD = "data/cardest-bench/workloads/stats_CEB/stats_CEB.sql"
+ROOT = Path(__file__).resolve().parent.parent
+WORKLOAD = ROOT / "data/cardest-bench/workloads/stats_CEB/stats_CEB.sql"
 
 
 def run_count(container, sql, timeout_s):
