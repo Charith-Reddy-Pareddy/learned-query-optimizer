@@ -34,7 +34,7 @@ fetch_repo "$JOB_REPO" "$JOB_COMMIT" "$DATA/job" \
 mkdir -p "$DATA/imdb"
 if [ ! -f "$DATA/imdb/.extracted" ]; then
     curl -fL --retry 5 --retry-all-errors -C - -o "$DATA/imdb.tgz" "$IMDB_URL"
-    size=$(stat -f %z "$DATA/imdb.tgz" 2>/dev/null || stat -c %s "$DATA/imdb.tgz")
+    size=$(wc -c < "$DATA/imdb.tgz" | tr -d ' ')
     [ "$size" -eq "$IMDB_BYTES" ] || { echo "imdb.tgz is $size bytes, expected $IMDB_BYTES" >&2; exit 1; }
     tar xzf "$DATA/imdb.tgz" -C "$DATA/imdb"
     touch "$DATA/imdb/.extracted"
