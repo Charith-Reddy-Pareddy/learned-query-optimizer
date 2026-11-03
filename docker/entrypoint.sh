@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Initialize the cluster on first start, then run the server.
+# Any other command (psql, pg_config, ...) runs as given.
 set -euo pipefail
 
-if [ ! -s "$PGDATA/PG_VERSION" ]; then
+if [ "$1" = postgres ] && [ ! -s "$PGDATA/PG_VERSION" ]; then
     pwfile=$(mktemp)
     echo "${POSTGRES_PASSWORD:-postgres}" > "$pwfile"
     initdb -D "$PGDATA" --username=postgres --pwfile="$pwfile" --auth-local=trust --auth-host=md5
@@ -25,4 +26,7 @@ shared_preload_libraries = 'pg_hint_plan'
 EOF
 fi
 
-exec "$@" -D "$PGDATA"
+if [ "$1" = postgres ]; then
+    set -- "$@" -D "$PGDATA"
+fi
+exec "$@"
