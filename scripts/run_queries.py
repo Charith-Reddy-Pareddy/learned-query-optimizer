@@ -48,10 +48,11 @@ def timed(cur, sql):
 def run_one(conn, sql, runs, timeout_s):
     with conn.cursor() as cur:
         cur.execute(f"SET statement_timeout = '{timeout_s}s'")
-        cur.execute("EXPLAIN (FORMAT JSON) " + sql)
-        plan = cur.fetchone()[0][0]["Plan"]
-        ms = []
+        plan, ms = None, []
         try:
+            # planning counts toward statement_timeout too (29a-c plan slowly)
+            cur.execute("EXPLAIN (FORMAT JSON) " + sql)
+            plan = cur.fetchone()[0][0]["Plan"]
             timed(cur, sql)  # warm-up
             for _ in range(runs):
                 ms.append(timed(cur, sql))
@@ -85,8 +86,9 @@ def main():
             med = statistics.median(ms) if ms and not to else None
             rows.append({
                 "qid": qid, "median_ms": med, "runs_ms": ms, "timed_out": to,
-                "est_rows": plan["Plan Rows"], "est_cost": plan["Total Cost"],
-                "true_rows": true_rows, "plan": json.dumps(plan),
+                "est_rows": plan and plan["Plan Rows"],
+                "est_cost": plan and plan["Total Cost"],
+                "true_rows": true_rows, "plan": plan and json.dumps(plan),
             })
             print(f"{qid:6s} {'timeout' if to else f'{med:10.1f} ms'}", flush=True)
             # rewrite each time so an overnight run keeps what finished
