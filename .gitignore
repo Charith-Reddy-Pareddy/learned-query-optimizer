@@ -2,8 +2,8 @@ __pycache__/
 *.pyc
 .venv/
 data/
-results/
 estimates/*
 !estimates/.gitkeep
 .DS_Store
 *.log
+!results/vanilla/**/*.log

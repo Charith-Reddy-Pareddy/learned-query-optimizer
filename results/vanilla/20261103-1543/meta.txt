@@ -1,0 +1,10 @@
+commit c06a062
+runs 3 timeout 300s
+PostgreSQL 13.1 on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+effective_cache_size = 1048576
+geqo = off
+jit = off
+max_parallel_workers_per_gather = 0
+shared_buffers = 524288
+shared_preload_libraries = pg_hint_plan
+work_mem = 65536
