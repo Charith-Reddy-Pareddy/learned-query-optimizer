@@ -1,7 +1,7 @@
 """Run a workload against the server and log latencies and plans to Parquet.
 
-For each query: EXPLAIN (FORMAT JSON) for the chosen plan, one warm-up run,
-then --runs timed runs. A timeout stops that query's remaining runs.
+For each query: EXPLAIN (FORMAT JSON) for the chosen plan, --warmups untimed
+runs, then --runs timed runs. A timeout stops that query's remaining runs.
 
   python scripts/run_queries.py job --out results/job_vanilla.parquet
   python scripts/run_queries.py stats_ceb --runs 3 --timeout 300
@@ -45,7 +45,7 @@ def timed(cur, sql):
     return (time.perf_counter() - t0) * 1000
 
 
-def run_one(conn, sql, runs, timeout_s):
+def run_one(conn, sql, warmups, runs, timeout_s):
     with conn.cursor() as cur:
         cur.execute(f"SET statement_timeout = '{timeout_s}s'")
         plan, ms = None, []
@@ -53,7 +53,8 @@ def run_one(conn, sql, runs, timeout_s):
             # planning counts toward statement_timeout too (29a-c plan slowly)
             cur.execute("EXPLAIN (FORMAT JSON) " + sql)
             plan = cur.fetchone()[0][0]["Plan"]
-            timed(cur, sql)  # warm-up
+            for _ in range(warmups):
+                timed(cur, sql)
             for _ in range(runs):
                 ms.append(timed(cur, sql))
         except psycopg.errors.QueryCanceled:
@@ -64,6 +65,7 @@ def run_one(conn, sql, runs, timeout_s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("workload", choices=WORKLOADS)
+    ap.add_argument("--warmups", type=int, default=1)
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--timeout", type=int, default=300, help="seconds per run")
     ap.add_argument("--only", nargs="*", help="query ids to run, e.g. 1a 2b")
@@ -82,7 +84,7 @@ def main():
         for qid, sql, true_rows in loader():
             if args.only and qid not in args.only:
                 continue
-            plan, ms, to = run_one(conn, sql, args.runs, args.timeout)
+            plan, ms, to = run_one(conn, sql, args.warmups, args.runs, args.timeout)
             med = statistics.median(ms) if ms and not to else None
             rows.append({
                 "qid": qid, "median_ms": med, "runs_ms": ms, "timed_out": to,
