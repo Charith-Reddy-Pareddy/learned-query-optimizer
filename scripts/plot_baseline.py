@@ -3,6 +3,8 @@
 Timed-out queries sit at the limit, so a curve ends in a jump there.
 
   python scripts/plot_baseline.py results/vanilla/20261103-1543
+  python scripts/plot_baseline.py results/vanilla/*-1807-warm3 results/vanilla/*-1959-warm3 \
+      --out results/vanilla/runtime_cdf_warm3.png
 """
 import argparse
 from pathlib import Path
@@ -14,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import FuncFormatter
 
-from baseline_stats import limit_ms, load
+from baseline_stats import find_runs, limit_ms, load
 
 CURVES = {"job": ("JOB", "#2a78d6"), "stats_ceb": ("STATS-CEB", "#eb6834")}
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
@@ -22,16 +24,20 @@ INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("run_dir", type=Path)
+    ap.add_argument("run_dirs", type=Path, nargs="+")
+    ap.add_argument("--out", type=Path)
     args = ap.parse_args()
 
+    runs = find_runs(args.run_dirs)
     fig, ax = plt.subplots(figsize=(7, 4.2), dpi=160, layout="constrained")
     for name, (label, color) in CURVES.items():
-        secs = np.sort(load(args.run_dir, name).ms.to_numpy()) / 1000
+        if name not in runs:
+            continue
+        secs = np.sort(load(runs[name], name).ms.to_numpy()) / 1000
         pct = np.arange(1, len(secs) + 1) / len(secs) * 100
         ax.step(secs, pct, where="post", color=color, lw=2, label=label)
 
-    lim = limit_ms(args.run_dir) / 1000
+    lim = max(limit_ms(d) for d in runs.values()) / 1000
     ax.axvline(lim, color=MUTED, lw=1, ls="--")
     ax.text(lim * 0.92, 4, f"{lim:.0f} s timeout", ha="right", color=MUTED, fontsize=9)
 
@@ -48,7 +54,7 @@ def main():
     ax.spines[["left", "bottom"]].set_color(GRID)
     ax.legend(frameon=False, loc="upper left", labelcolor=INK)
 
-    out = args.run_dir / "runtime_cdf.png"
+    out = args.out or args.run_dirs[0] / "runtime_cdf.png"
     fig.savefig(out)
     print(f"wrote {out}")
 

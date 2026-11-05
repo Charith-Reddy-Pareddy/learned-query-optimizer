@@ -4,6 +4,7 @@ Noise is max/min over a query's timed runs. A later speedup or regression smalle
 than this is not distinguishable from repeat-run variation.
 
   python scripts/baseline_stats.py results/vanilla/20261103-1543
+  python scripts/baseline_stats.py results/vanilla/*-1807-warm3 results/vanilla/*-1959-warm3
 """
 import argparse
 import re
@@ -17,6 +18,12 @@ FAST_MS = 100  # noise stats skip queries shorter than this
 
 def limit_ms(run_dir):
     return int(re.search(r"timeout (\d+)s", (run_dir / "meta.txt").read_text())[1]) * 1000
+
+
+def find_runs(run_dirs):
+    """Map workload name to the folder holding it; a later folder wins."""
+    return {n: d for d in run_dirs for n in ("job", "stats_ceb")
+            if (d / f"{n}.parquet").exists()}
 
 
 def load(run_dir, name):
@@ -48,10 +55,10 @@ def summarize(df):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("run_dir", type=Path)
+    ap.add_argument("run_dirs", type=Path, nargs="+")
     args = ap.parse_args()
 
-    dfs = {n: load(args.run_dir, n) for n in ("job", "stats_ceb")}
+    dfs = {n: load(d, n) for n, d in find_runs(args.run_dirs).items()}
     print(pd.DataFrame({n: summarize(d) for n, d in dfs.items()}).round(2).to_string())
     for n, d in dfs.items():
         print(f"\n{n}: noisiest")
