@@ -39,3 +39,26 @@ SET ml_joinest_fname = '/estimates/join.txt';
 ```
 
 Reset `query_no` and `join_est_no` before each query.
+
+## Measuring runtimes
+
+`scripts/run_baselines.sh` runs each query after 3 warm-ups and takes the median of 3 timed
+runs, with a 300 s timeout. The vanilla reference is `results/vanilla/20261104-1807-warm3`
+for JOB and `results/vanilla/20261104-1959-warm3` for STATS-CEB
+([plot](results/vanilla/runtime_cdf_warm3.png)). The first baseline, `20261103-1543`, had
+1 warm-up and came out far slower with the same plans (typical JOB query 2.5x), so it is
+kept for the record and not compared against.
+
+What counts as a real change in a query's runtime:
+
+- Only runs from one session count, with the methods interleaved. Between sessions a
+  13-query JOB recheck moved by up to 1.9x with the same plans. That sample is small, so
+  there is no cross-session threshold yet.
+- The shift has to be above 1.75x on JOB or 1.25x on STATS-CEB, the 95th percentile of
+  run-to-run spread (max/min of 3 runs) on queries of at least 100 ms.
+- Queries under 100 ms are not judged one at a time. `q013` went from 45 ms to 131 ms in
+  the rerun, then back to 38 ms on a recheck.
+- JOB `8a` and `17e` need repeats on their own: each swung more than 3x across 8 quiet
+  runs (`results/noise/`).
+
+`scripts/compare_runs.py` reports the shift between two runs.
