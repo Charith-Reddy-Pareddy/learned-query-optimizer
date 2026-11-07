@@ -21,6 +21,8 @@ The server listens on `127.0.0.1:5433` (user `postgres`, password `postgres`).
   (Han et al., VLDB 2022), in `docker/patches/0001-*`.
 - A small follow-up patch (`docker/patches/0002-*`) that turns a missing or short
   estimate file into a query error instead of a backend crash.
+- `docker/patches/0003-*` raises the per-query limit from 10,000 to 100,000 estimates;
+  JOB 29a-c ask for 13,231 join estimates.
 - [pg_hint_plan](https://github.com/ossc-db/pg_hint_plan) `REL13_1_3_9`, preloaded.
 - GEQO, parallel query and JIT disabled for deterministic plans.
 
@@ -38,7 +40,9 @@ SET ml_cardest_fname = '/estimates/single.txt';
 SET ml_joinest_fname = '/estimates/join.txt';
 ```
 
-Reset `query_no` and `join_est_no` before each query.
+Reset `query_no` and `join_est_no` before each query. `scripts/inject.py` does all of this,
+and has the server write the files; files written from the host through the mount were
+sometimes read stale.
 
 ## Measuring runtimes
 
