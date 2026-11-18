@@ -8,11 +8,17 @@ Each table also gets a sample bitmap: which rows of sample.<table> (make_samples
 pass that table's own filters, packed to bytes, bit i for sid i. bitmaps[k] goes
 with tables[k].
 
+Comparisons of a column with a number or timestamp also go in as MSCN predicates:
+column id, operator id, and the value scaled by the column's min and max over the
+full table (BETWEEN becomes >= and <=). Other filters are only in the bitmaps.
+
   python scripts/featurize.py stats_ceb
 """
 import argparse
 import json
 import os
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +29,39 @@ from run_queries import ROOT, WORKLOADS
 from subplans import parse
 
 ROWS = 1000
+OPS = ["=", "!=", "<", "<=", ">", ">="]
+LIT = r"(-?[\d.]+|'[^']*'::timestamp)"
+CMP = re.compile(rf"^(\w+)\.(\w+)\s*(<=|>=|!=|<>|=|<|>)\s*{LIT}$")
+BETWEEN = re.compile(rf"^(\w+)\.(\w+)\s+BETWEEN\s+{LIT}\s+AND\s+{LIT}$", re.I)
+
+
+def number(lit):
+    if lit.endswith("::timestamp"):
+        t = datetime.fromisoformat(lit[1:lit.index("'", 1)])
+        return t.replace(tzinfo=timezone.utc).timestamp()
+    return float(lit)
+
+
+def comparisons(pred):
+    """[(alias, column, op, value)] for a numeric comparison or BETWEEN, else []."""
+    if m := CMP.match(pred.strip()):
+        op = "!=" if m[3] == "<>" else m[3]
+        return [(m[1].lower(), m[2].lower(), op, number(m[4]))]
+    if m := BETWEEN.match(pred.strip()):
+        a, c = m[1].lower(), m[2].lower()
+        return [(a, c, ">=", number(m[3])), (a, c, "<=", number(m[4]))]
+    return []
+
+
+def col_range(cur, cache, table, col):
+    """(min, max) of table.col over the full table, timestamps as epoch seconds."""
+    if (table, col) not in cache:
+        cur.execute(f"SELECT pg_typeof({col})::text FROM {table} LIMIT 1")
+        ts = "timestamp" in str(cur.fetchone()[0])
+        x = f"extract(epoch FROM {col})" if ts else col
+        cur.execute(f"SELECT min({x})::float8, max({x})::float8 FROM {table}")
+        cache[(table, col)] = cur.fetchone()
+    return cache[(table, col)]
 
 
 def bitmap(cur, cache, table, alias, preds):
@@ -84,12 +123,29 @@ def main():
              for a in order(parsed[q], r.split())]
             for q, r in zip(subs.qid, subs.rels)]
 
+        # every numeric comparison per query, scaled once; a sub-plan keeps those on its rels
+        cols, ranges, per_q = {}, {}, {}
+        for q, (tables, _, preds) in parsed.items():
+            per_q[q] = []
+            for _, p in preds:
+                for a, c, op, v in comparisons(p):
+                    name = f"{tables[a]}.{c}"
+                    lo, hi = col_range(cur, ranges, tables[a], c)
+                    val = (v - lo) / (hi - lo) if hi > lo else 0.0
+                    per_q[q].append((a, cols.setdefault(name, len(cols)), OPS.index(op), val))
+    keep = [[x for x in per_q[q] if x[0] in r.split()] for q, r in zip(subs.qid, subs.rels)]
+    feats["pred_cols"] = [[x[1] for x in k] for k in keep]
+    feats["pred_ops"] = [[x[2] for x in k] for k in keep]
+    feats["pred_vals"] = [[x[3] for x in k] for k in keep]
+    vocab["pred_cols"], vocab["ops"] = list(cols), OPS
+
     out = args.out or ROOT / "results/features" / f"{args.workload}.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
     feats.to_parquet(out, index=False)
     out.with_suffix(".vocab.json").write_text(json.dumps(vocab, indent=1))
     print(f"{out}: {len(feats)} sub-plans, {len(vocab['tables'])} tables, "
-          f"{len(vocab['joins'])} join edges, {len(cache)} distinct bitmaps")
+          f"{len(vocab['joins'])} join edges, {len(cache)} distinct bitmaps, "
+          f"{len(cols)} predicate columns")
 
 
 if __name__ == "__main__":
