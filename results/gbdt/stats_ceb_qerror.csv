@@ -1,0 +1,7 @@
+split,model,n,median,p90,p99,max
+random,lightgbm,655,1.15,3.42,41.9,2.04e+03
+random,xgboost,655,1.2,3.85,30.7,549
+by_template,lightgbm,822,1.24,8.58,91.6,368
+by_template,xgboost,822,1.28,9.05,78.5,415
+by_joins,lightgbm,1424,1.88,16.8,205,2.3e+03
+by_joins,xgboost,1424,1.84,14.5,148,4e+03
