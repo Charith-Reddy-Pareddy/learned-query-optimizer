@@ -1,7 +1,8 @@
 """Q-error of predicted counts: max(est/true, true/est), both clamped to at least 1.
 
 Reads the test predictions of train_gbdt.py (log counts) and gives the median,
-90th, 99th percentile and max per split and model.
+90th, 99th percentile and max per split and model. Postgres's own estimates
+(pg_estimates.py) on the same test sub-plans are scored as the model "postgres".
 
   python scripts/qerror.py stats_ceb
 """
@@ -33,8 +34,17 @@ def main():
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
 
-    preds = pd.read_parquet(ROOT / "results/gbdt" / f"{args.workload}.parquet")
-    table = summary(preds.assign(est=np.exp(preds["pred"])))
+    res = ROOT / "results"
+    preds = pd.read_parquet(res / "gbdt" / f"{args.workload}.parquet")
+    preds = preds.assign(est=np.exp(preds["pred"]))
+    subs = pd.read_parquet(res / "subplans" / f"{args.workload}.parquet")
+    pg = pd.read_parquet(res / "pg_est" / f"{args.workload}.parquet").set_index("sql")["est"]
+    test = preds[preds["model"] == preds["model"].iloc[0]].drop(columns=["est", "pred"])
+    test = test.merge(subs[["qid", "kind", "pos", "sql"]], on=["qid", "kind", "pos"])
+    test = test.assign(model="postgres", est=test["sql"].map(pg).to_numpy(dtype=float))
+    order = {s: i for i, s in enumerate(preds["split"].unique())}
+    table = summary(pd.concat([preds, test], ignore_index=True))
+    table = table.sort_values("split", key=lambda s: s.map(order), kind="stable")
     out = args.out or ROOT / "results/gbdt" / f"{args.workload}_qerror.csv"
     table.to_csv(out, index=False, float_format="%.3g")
     print(table.to_string(index=False, float_format=lambda x: f"{x:.3g}"))
