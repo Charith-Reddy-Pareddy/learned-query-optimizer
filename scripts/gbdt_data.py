@@ -61,8 +61,10 @@ def flatten(feats, vocab, sizes):
                         columns=[c for _, names in parts for c in names])
 
 
-def load(workload, port=5433):
-    """(rows, X, y): rows has qid, kind, pos, count and one column per split."""
+def labeled(workload):
+    """(feats, vocab, rows, y, dropped) for the sub-plans that have a count.
+
+    rows has qid, kind, pos, count and one column per split; y = log(count)."""
     res = ROOT / "results"
     feats = pd.read_parquet(res / "features" / f"{workload}.parquet")
     vocab = json.loads((res / "features" / f"{workload}.vocab.json").read_text())
@@ -74,11 +76,16 @@ def load(workload, port=5433):
     rows["count"] = subs["sql"].map(counts.set_index("sql")["count"]).to_numpy()
     rows = rows.merge(splits[["qid"] + SPLITS], on="qid", how="left")
     keep = rows["count"].notna().to_numpy()
-    sizes = sample_sizes(WORKLOADS[workload][0], vocab["tables"], port)
-    X = flatten(feats[keep].reset_index(drop=True), vocab, sizes)
     rows = rows[keep].reset_index(drop=True)
     y = np.log(np.maximum(rows["count"].to_numpy(dtype=float), 1.0))
-    return rows, X, y, int((~keep).sum())
+    return feats[keep].reset_index(drop=True), vocab, rows, y, int((~keep).sum())
+
+
+def load(workload, port=5433):
+    """(rows, X, y, dropped) with X the flattened features."""
+    feats, vocab, rows, y, dropped = labeled(workload)
+    sizes = sample_sizes(WORKLOADS[workload][0], vocab["tables"], port)
+    return rows, flatten(feats, vocab, sizes), y, dropped
 
 
 def main():
