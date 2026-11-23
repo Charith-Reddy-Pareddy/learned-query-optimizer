@@ -1,10 +1,13 @@
 split,model,n,median,p90,p99,max
 random,lightgbm,30937,2.23,63.5,130,1.83e+04
 random,xgboost,30937,2.23,56.6,122,2.19e+04
+random,mscn,30937,3.42,26.1,141,5.9e+07
 random,postgres,30937,580,6.83e+04,1.36e+06,3.27e+07
 by_template,lightgbm,6729,1.47,8.95,163,1.2e+05
 by_template,xgboost,6729,1.61,8.99,211,1.43e+05
+by_template,mscn,6729,2.75,21.7,526,1.45e+04
 by_template,postgres,6729,53.4,4.73e+03,1.21e+05,8.94e+05
 by_joins,lightgbm,62824,9.32,394,9.97e+03,5.64e+05
 by_joins,xgboost,62824,8.27,253,7.77e+03,4.63e+06
+by_joins,mscn,62824,8.05,177,4.35e+03,5.07e+05
 by_joins,postgres,62824,167,2.62e+04,8.66e+05,3.27e+07
