@@ -1,6 +1,6 @@
 """Q-error of predicted counts: max(est/true, true/est), both clamped to at least 1.
 
-Reads the test predictions of train_gbdt.py (log counts) and gives the median,
+Reads the test predictions of train_gbdt.py and train_mscn.py (log counts) and gives the median,
 90th, 99th percentile and max per split and model. Postgres's own estimates
 (pg_estimates.py) on the same test sub-plans are scored as the model "postgres".
 
@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 
 from run_queries import ROOT, WORKLOADS
+
+MODELS = ["gbdt", "mscn"]  # results/<dir> with test predictions, read if present
 
 
 def qerror(est, true):
@@ -35,7 +37,8 @@ def main():
     args = ap.parse_args()
 
     res = ROOT / "results"
-    preds = pd.read_parquet(res / "gbdt" / f"{args.workload}.parquet")
+    paths = [res / d / f"{args.workload}.parquet" for d in MODELS]
+    preds = pd.concat([pd.read_parquet(p) for p in paths if p.exists()], ignore_index=True)
     preds = preds.assign(est=np.exp(preds["pred"]))
     subs = pd.read_parquet(res / "subplans" / f"{args.workload}.parquet")
     pg = pd.read_parquet(res / "pg_est" / f"{args.workload}.parquet").set_index("sql")["est"]
