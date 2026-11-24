@@ -4,6 +4,7 @@ Adam on mean squared error of log counts. After each epoch the val loss is check
 training stops when it has not improved for --patience epochs and the best state
 is kept. Predictions are log counts, in the same format as train_gbdt.py.
 Other --seed values write {workload}_s{seed}.parquet, so several seeds form an ensemble.
+The val rows' predictions go to the same name with _val, for calibrate.py.
 
   python scripts/train_mscn.py stats_ceb
 """
@@ -70,7 +71,7 @@ def main():
     device = "mps" if torch.backends.mps.is_available() else "cpu"
     rows, sets, y, dropped, sizes = load(args.workload)
     print(f"{args.workload}: {len(rows)} sub-plans ({dropped} dropped without a count), {device}")
-    out = []
+    out, vals = [], []
     for split in SPLITS:
         side = rows[split].to_numpy()
         tr, va, te = (np.flatnonzero(side == s) for s in ("train", "val", "test"))
@@ -81,11 +82,14 @@ def main():
               flush=True)
         out.append(rows.loc[te, ["qid", "kind", "pos", "count"]]
                    .assign(split=split, model="mscn", pred=pred))
+        vals.append(rows.loc[va, ["qid", "kind", "pos", "count"]]
+                    .assign(split=split, model="mscn", pred=predict(model, sets, va, device, args.batch)))
 
     name = args.workload if args.seed == 7 else f"{args.workload}_s{args.seed}"
     path = args.out or ROOT / "results/mscn" / f"{name}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     pd.concat(out, ignore_index=True).to_parquet(path, index=False)
+    pd.concat(vals, ignore_index=True).to_parquet(path.with_name(path.stem + "_val.parquet"), index=False)
     print(path)
 
 
