@@ -1,0 +1,7 @@
+split,method,n,coverage,width,median_q,spearman
+random,quantile,30937,0.237,0.535,2.16,-0.199
+by_template,quantile,6729,0.787,8.63,1.62,-0.099
+by_joins,quantile,62824,0.502,5.15,8.64,0.0439
+random,ensemble,30937,0.31,1.3,2.99,0.063
+by_template,ensemble,6729,0.337,1.23,2.4,0.264
+by_joins,ensemble,62824,0.175,1.45,7.94,0.0453
