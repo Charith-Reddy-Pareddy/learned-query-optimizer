@@ -3,6 +3,7 @@
 Adam on mean squared error of log counts. After each epoch the val loss is checked;
 training stops when it has not improved for --patience epochs and the best state
 is kept. Predictions are log counts, in the same format as train_gbdt.py.
+Other --seed values write {workload}_s{seed}.parquet, so several seeds form an ensemble.
 
   python scripts/train_mscn.py stats_ceb
 """
@@ -29,8 +30,8 @@ def predict(model, sets, idx, device, bs):
 
 
 def fit(sets, y, sizes, tr, va, args, device):
-    torch.manual_seed(7)
-    rng = np.random.default_rng(7)
+    torch.manual_seed(args.seed)
+    rng = np.random.default_rng(args.seed)
     model = MSCN(sizes).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
     best, best_state, wait = np.inf, None, 0
@@ -62,6 +63,7 @@ def main():
     ap.add_argument("--patience", type=int, default=10)
     ap.add_argument("--batch", type=int, default=512)
     ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
 
@@ -80,7 +82,8 @@ def main():
         out.append(rows.loc[te, ["qid", "kind", "pos", "count"]]
                    .assign(split=split, model="mscn", pred=pred))
 
-    path = args.out or ROOT / "results/mscn" / f"{args.workload}.parquet"
+    name = args.workload if args.seed == 7 else f"{args.workload}_s{args.seed}"
+    path = args.out or ROOT / "results/mscn" / f"{name}.parquet"
     path.parent.mkdir(parents=True, exist_ok=True)
     pd.concat(out, ignore_index=True).to_parquet(path, index=False)
     print(path)
