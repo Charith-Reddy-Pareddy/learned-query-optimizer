@@ -43,9 +43,10 @@ def score(df, name, lo, hi, point):
     return out
 
 
-def ensemble(res, workload, seeds):
-    runs = [pd.read_parquet(res / "mscn" / (f"{workload}.parquet" if s == 7
-                                            else f"{workload}_s{s}.parquet")) for s in seeds]
+def ensemble(res, workload, seeds, suffix=""):
+    """Mean and std of the seeds' log predictions; suffix "_val" reads the val rows."""
+    runs = [pd.read_parquet(res / "mscn" / (f"{workload}{suffix}.parquet" if s == 7
+                                            else f"{workload}_s{s}{suffix}.parquet")) for s in seeds]
     base = runs[0][KEY + ["count"]]
     preds = np.stack([base[KEY].merge(r, on=KEY, how="left")["pred"].to_numpy() for r in runs])
     mean, std = preds.mean(0), preds.std(0)
