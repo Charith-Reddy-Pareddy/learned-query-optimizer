@@ -29,7 +29,7 @@ METHODS = {"quantile": "Quantile LightGBM", "ensemble": "MSCN ensemble"}
 COLORS = {"lightgbm": "#3b6ea8", "xgboost": "#5f9e6e", "mscn": "#b5534f", "postgres": "#9a9a9a",
           "quantile": "#3b6ea8", "ensemble": "#b5534f"}
 PAPER = "#fbfaf7"  # page background, also behind the figures
-BASELINE = {"job": "20261104-1807-warm3/job.parquet", "stats_ceb": "20261104-1959-warm3/stats_ceb.parquet"}
+BASELINE = {"job": "20261125-0600/job.parquet", "stats_ceb": "20261125-0600/stats_ceb.parquet"}
 
 plt.rcParams.update({"font.family": "serif", "font.serif": ["Charter", "Georgia", "DejaVu Serif"],
                      "font.size": 9, "axes.edgecolor": "#444", "axes.linewidth": 0.6,
@@ -142,7 +142,7 @@ def main():
 
     d = Doc()
     d.add("<header><h1>Learned Query Optimizer</h1>",
-          "<p class=meta>Results so far on JOB and STATS-CEB &middot; PostgreSQL 13.1</p></header>",
+          "<p class=meta>Results so far on JOB and STATS-CEB &middot; PostgreSQL 16.15</p></header>",
           "<p class=abstract>We train row-count estimators for the sub-plans PostgreSQL sizes while planning, "
           "and give each estimate an interval that says how unsure it is. On JOB, the median Q-error on the random "
           f"split falls from {short(med['random', 'postgres'])} with Postgres's own estimates to "
