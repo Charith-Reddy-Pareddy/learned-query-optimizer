@@ -143,7 +143,7 @@ def main():
     d = Doc()
     d.add("<header><h1>Learned Query Optimizer</h1>",
           "<p class=meta>Results so far on JOB and STATS-CEB &middot; PostgreSQL 16.15</p></header>",
-          "<p class=abstract>We train row-count estimators for the sub-plans PostgreSQL sizes while planning, "
+          "<p class=abstract>I train row-count estimators for the sub-plans PostgreSQL sizes while planning, "
           "and give each estimate an interval that says how unsure it is. On JOB, the median Q-error on the random "
           f"split falls from {short(med['random', 'postgres'])} with Postgres's own estimates to "
           f"{short(med['random', 'lightgbm'])} with LightGBM. On STATS-CEB, Postgres is already close, and on joins "
