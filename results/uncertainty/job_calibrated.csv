@@ -1,7 +1,7 @@
 split,method,n,coverage,width,median_q,spearman,k
-random,quantile,30937,0.567,2.25,2.16,-0.199,0.858
-random,ensemble,30937,0.775,5.05,2.99,0.063,4.97
-by_template,quantile,6729,0.904,10,1.62,-0.099,0.699
-by_template,ensemble,6729,0.946,8.63,2.4,0.264,8.95
-by_joins,quantile,62824,0.684,7.51,8.64,0.0439,1.18
-by_joins,ensemble,62824,0.656,6.54,7.94,0.0453,5.78
+random,quantile,30937,0.576,2.51,2.25,-0.249,0.915
+random,ensemble,30937,0.824,6.36,3.21,0.0165,6.34
+by_template,quantile,6729,0.905,10.1,1.66,-0.0734,0.702
+by_template,ensemble,6729,0.95,12,2.8,0.191,6.91
+by_joins,quantile,62824,0.658,6.52,8.54,0.0105,1.37
+by_joins,ensemble,62824,0.663,6.44,8.09,0.0854,11.4
