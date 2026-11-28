@@ -1,6 +1,7 @@
---- a/src/backend/optimizer/path/costsize.c
-+++ b/src/backend/optimizer/path/costsize.c
-@@ -109,6 +109,8 @@
+diff -ruN -x *.orig -x *.rej B/src/backend/optimizer/path/costsize.c C/src/backend/optimizer/path/costsize.c
+--- a/src/backend/optimizer/path/costsize.c	2026-11-25 03:28:34
++++ b/src/backend/optimizer/path/costsize.c	2026-11-25 03:28:34
+@@ -111,6 +111,8 @@
  #define CARD_EST_QUERY_NUM 10000
  static double card_ests[CARD_EST_QUERY_NUM] = {0.0};
  static double join_card_ests[CARD_EST_QUERY_NUM] = {0.0};
@@ -9,14 +10,13 @@
  int         query_no = 0;
  int         join_est_no = 0;
  bool        ml_cardest_enabled = false;
-@@ -424,13 +426,21 @@
-     FILE* fp = fopen(filename, "r");
+@@ -439,12 +441,20 @@
      double card_est;
      int query_cnt = 0;
-+
+ 
 +    if (fp == NULL)
 +        ereport(ERROR, (errmsg("could not open single-table estimate file \"%s\"", filename)));
- 
++
      while (fscanf(fp, "%lf", &card_est) == 1){
 +        if (query_cnt >= CARD_EST_QUERY_NUM) {
 +            fclose(fp);
@@ -31,14 +31,13 @@
  }
  
  static void
-@@ -440,13 +450,21 @@
- 
+@@ -455,12 +465,20 @@
      double card_est;
      int cnt = 0;
-+
+ 
 +    if (fp == NULL)
 +        ereport(ERROR, (errmsg("could not open join estimate file \"%s\"", filename)));
- 
++
      while (fscanf(fp, "%lf", &card_est) == 1){
 +        if (cnt >= CARD_EST_QUERY_NUM) {
 +            fclose(fp);
@@ -53,7 +52,7 @@
  }
  
  int
-@@ -4944,6 +4962,9 @@
+@@ -5315,6 +5333,9 @@
              read_from_fspn_estimate(ml_cardest_fname);
          }
  
@@ -63,7 +62,7 @@
          double new_nrows = card_ests[query_no];
  
          if (debug_card_est) {
-@@ -5246,6 +5267,9 @@
+@@ -5615,6 +5636,9 @@
          if (join_est_no == 0) {
              read_from_fspn_join_estimate(ml_joinest_fname);
          }

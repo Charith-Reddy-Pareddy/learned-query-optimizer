@@ -1,7 +1,7 @@
 services:
   postgres:
     build: ./docker
-    image: lqo-postgres:13.1
+    image: lqo-postgres:16.15
     container_name: lqo-postgres
     environment:
       POSTGRES_PASSWORD: postgres
@@ -9,9 +9,9 @@ services:
       - "127.0.0.1:5433:5432"
     shm_size: 6g
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata16:/var/lib/postgresql/data
       - ./estimates:/estimates
       - ./data:/data:ro
 
 volumes:
-  pgdata:
+  pgdata16:

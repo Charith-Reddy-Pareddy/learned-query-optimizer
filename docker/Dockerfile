@@ -1,10 +1,10 @@
-# PostgreSQL 13.1 with the STATS-CEB cardinality-injection patch and pg_hint_plan.
+# PostgreSQL 16.15 with the STATS-CEB cardinality-injection patch (ported) and pg_hint_plan.
 # Built optimized and without assertions so runtimes are comparable to a stock server.
 FROM debian:bookworm-slim
 
-ARG PG_VERSION=13.1
-ARG PG_SHA256=12345c83b89aa29808568977f5200d6da00f88a035517f925293355432ffe61f
-ARG PG_HINT_PLAN_TAG=REL13_1_3_9
+ARG PG_VERSION=16.15
+ARG PG_SHA256=c1575341fa7bd40f5274ea465b34390f4dc64cdd0770af327005caaeb9f6b7ed
+ARG PG_HINT_PLAN_TAG=REL16_1_6_3
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential bison flex libreadline-dev zlib1g-dev \

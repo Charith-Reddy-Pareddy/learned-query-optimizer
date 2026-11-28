@@ -1,6 +1,8 @@
---- a/src/backend/optimizer/path/costsize.c
-+++ b/src/backend/optimizer/path/costsize.c
-@@ -107,6 +107,6 @@
+diff -ruN -x *.orig -x *.rej C/src/backend/optimizer/path/costsize.c D/src/backend/optimizer/path/costsize.c
+--- a/src/backend/optimizer/path/costsize.c	2026-11-25 03:28:34
++++ b/src/backend/optimizer/path/costsize.c	2026-11-25 03:28:34
+@@ -108,7 +108,7 @@
+ #define LOG2(x)  (log(x) / 0.693147180559945)
  
  /** modified  */
 -#define CARD_EST_QUERY_NUM 10000
