@@ -1,0 +1,6 @@
+commit 02853ca
+warmups 3 runs 3 timeout 300s
+PostgreSQL 16.15 on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+2026-11-27 09:57 commit c42f473
+warmups 3 runs 3 timeout 300s
+PostgreSQL 16.15 on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
