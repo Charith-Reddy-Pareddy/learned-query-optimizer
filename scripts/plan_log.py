@@ -42,15 +42,22 @@ def parse_joins(text):
     return [(a, b) for a, b in zip(sides[::2], sides[1::2])]
 
 
-def capture(cur, sql):
-    """EXPLAIN sql once and return (singles, joins) in the order they were asked for."""
+def capture(cur, sql, gucs=()):
+    """EXPLAIN sql once and return (singles, joins) in the order they were asked for.
+
+    gucs (name, value) are set only around the EXPLAIN: with injection on, even the
+    pg_stat_file queries here would be sized by the patch and use up estimates.
+    """
     s0, j0 = size(cur, SINGLE), size(cur, JOIN)
-    cur.execute("SET print_single_tbl_queries = on")
-    cur.execute("SET print_sub_queries = on")
-    cur.execute("EXPLAIN " + sql)
-    cur.fetchall()
-    cur.execute("RESET print_single_tbl_queries")
-    cur.execute("RESET print_sub_queries")
+    gucs = [("print_single_tbl_queries", "on"), ("print_sub_queries", "on"), *gucs]
+    try:
+        for k, v in gucs:
+            cur.execute(f"SET {k} = '{v}'")
+        cur.execute("EXPLAIN " + sql)
+        cur.fetchall()
+    finally:
+        for k, _ in gucs:
+            cur.execute(f"RESET {k}")
     return parse_singles(new_text(cur, SINGLE, s0)), parse_joins(new_text(cur, JOIN, j0))
 
 
