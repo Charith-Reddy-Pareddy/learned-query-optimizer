@@ -199,7 +199,7 @@ diff -ruN -x *.orig -x *.rej A/src/backend/optimizer/path/costsize.c B/src/backe
 +print_single_rel(PlannerInfo *root, RelOptInfo *rel) {
 +    FILE* f_rec= fopen("single_tbl_est_record.txt", "a+");
 +
-+    fprintf(f_rec, "query: %d\n", query_no++);
++    static int rec_no = 0;  fprintf(f_rec, "query: %d\n", rec_no++);  /* own counter: query_no is the injection position */
 +    print_basic_rel(f_rec, root, rel);
 +    fprintf(f_rec, "\n\n");
 +    fclose(f_rec);
@@ -209,7 +209,7 @@ diff -ruN -x *.orig -x *.rej A/src/backend/optimizer/path/costsize.c B/src/backe
 +print_join_rel(PlannerInfo *root, RelOptInfo *rel1, RelOptInfo *rel2){
 +    FILE* f_rec= fopen("join_est_record_job.txt", "a+");
 +
-+    fprintf(f_rec, "query: %d\n", query_no++);
++    static int rec_no = 0;  fprintf(f_rec, "query: %d\n", rec_no++);  /* own counter: query_no is the injection position */
 +    fprintf(f_rec, "==================inner_rel==================: \n");
 +    print_basic_rel(f_rec, root, rel1);
 +    fprintf(f_rec, "==================outer_rel==================: \n");
