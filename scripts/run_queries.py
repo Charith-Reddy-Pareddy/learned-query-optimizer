@@ -5,6 +5,7 @@ runs, then --runs timed runs. A timeout stops that query's remaining runs.
 
   python scripts/run_queries.py job --out results/job_vanilla.parquet
   python scripts/run_queries.py stats_ceb --runs 3 --timeout 300
+  python scripts/run_queries.py job --est lightgbm --split by_joins --out results/x.parquet
 """
 import argparse
 import json
@@ -45,20 +46,35 @@ def timed(cur, sql):
     return (time.perf_counter() - t0) * 1000
 
 
-def run_one(conn, sql, warmups, runs, timeout_s):
+def run_one(conn, sql, warmups, runs, timeout_s, est=None):
+    """est (singles, joins) injects those estimates; every planning starts again at position 0."""
     with conn.cursor() as cur:
+        start = lambda: None
+        if est:
+            from inject import put
+            tag = os.getpid()
+            files = put(cur, f"{tag}_single.txt", est[0]), put(cur, f"{tag}_join.txt", est[1])
+            cur.execute(f"SET ml_cardest_fname = '{files[0]}'")
+            cur.execute(f"SET ml_joinest_fname = '{files[1]}'")
+            cur.execute("SET ml_cardest_enabled = on")
+            cur.execute("SET ml_joinest_enabled = on")
+            start = lambda: (cur.execute("SET query_no = 0"), cur.execute("SET join_est_no = 0"))
         cur.execute(f"SET statement_timeout = '{timeout_s}s'")
         plan, ms = None, []
         try:
             # planning counts toward statement_timeout too (29a-c plan slowly)
+            start()
             cur.execute("EXPLAIN (FORMAT JSON) " + sql)
             plan = cur.fetchone()[0][0]["Plan"]
-            for _ in range(warmups):
-                timed(cur, sql)
-            for _ in range(runs):
-                ms.append(timed(cur, sql))
+            for i in range(warmups + runs):
+                start()
+                t = timed(cur, sql)
+                if i >= warmups:
+                    ms.append(t)
         except psycopg.errors.QueryCanceled:
             return plan, ms, True
+        finally:
+            cur.execute("RESET ALL")
     return plan, ms, False
 
 
@@ -71,6 +87,8 @@ def main():
     ap.add_argument("--only", nargs="*", help="query ids to run, e.g. 1a 2b")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--port", type=int, default=5433)
+    ap.add_argument("--est", help="inject estimates: true, postgres, lightgbm, xgboost or mscn")
+    ap.add_argument("--split", default="random", help="with a model --est: run that split's test queries")
     args = ap.parse_args()
 
     db, loader = WORKLOADS[args.workload]
@@ -79,12 +97,17 @@ def main():
     pw = os.environ.get("PGPASSWORD", "postgres")
     dsn = f"host=127.0.0.1 port={args.port} dbname={db} user=postgres password={pw}"
 
+    ests = None
+    if args.est:
+        from estimates import lists, table
+        ests = lists(table(args.workload, args.est, args.split))
+
     rows = []
     with psycopg.connect(dsn, autocommit=True) as conn:
         for qid, sql, true_rows in loader():
-            if args.only and qid not in args.only:
+            if args.only and qid not in args.only or ests is not None and qid not in ests:
                 continue
-            plan, ms, to = run_one(conn, sql, args.warmups, args.runs, args.timeout)
+            plan, ms, to = run_one(conn, sql, args.warmups, args.runs, args.timeout, ests and ests[qid])
             med = statistics.median(ms) if ms and not to else None
             rows.append({
                 "qid": qid, "median_ms": med, "runs_ms": ms, "timed_out": to,
