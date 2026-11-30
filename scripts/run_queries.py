@@ -46,8 +46,9 @@ def timed(cur, sql):
     return (time.perf_counter() - t0) * 1000
 
 
-def run_one(conn, sql, warmups, runs, timeout_s, est=None):
-    """est (singles, joins) injects those estimates; every planning starts again at position 0."""
+def run_one(conn, sql, warmups, runs, timeout_s, est=None, explain=True):
+    """est (singles, joins) injects those estimates; every planning starts again at position 0.
+    explain=False skips the EXPLAIN, so plan is None."""
     with conn.cursor() as cur:
         start = lambda: None
         if est:
@@ -63,9 +64,10 @@ def run_one(conn, sql, warmups, runs, timeout_s, est=None):
         plan, ms = None, []
         try:
             # planning counts toward statement_timeout too (29a-c plan slowly)
-            start()
-            cur.execute("EXPLAIN (FORMAT JSON) " + sql)
-            plan = cur.fetchone()[0][0]["Plan"]
+            if explain:
+                start()
+                cur.execute("EXPLAIN (FORMAT JSON) " + sql)
+                plan = cur.fetchone()[0][0]["Plan"]
             for i in range(warmups + runs):
                 start()
                 t = timed(cur, sql)
