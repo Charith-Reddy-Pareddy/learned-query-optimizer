@@ -1,0 +1,167 @@
+diff --git pg_extension/bao_bufferstate.h pg_extension/bao_bufferstate.h
+index bfb8988..40c0a1d 100755
+--- pg_extension/bao_bufferstate.h
++++ pg_extension/bao_bufferstate.h
+@@ -10,7 +10,7 @@
+ #include "storage/bufmgr.h"
+ #include "storage/buf_internals.h"
+ #include "utils/lsyscache.h"
+-#include "utils/relfilenodemap.h"
++#include "utils/relfilenumbermap.h"
+ 
+ #include "bao_util.h"
+ 
+@@ -53,15 +53,15 @@ static char* buffer_state() {
+     // and relfilenode we read from the buffer header may be inconsistent.
+     //buf_state = LockBufHdr(bufHdr);
+ 
+-    tablespace = bufHdr->tag.rnode.spcNode;
+-    relfilenode = bufHdr->tag.rnode.relNode;
++    tablespace = bufHdr->tag.spcOid;
++    relfilenode = BufTagGetRelNumber(&bufHdr->tag);
+ 
+     // Ensure both are valid.
+     if (tablespace == InvalidOid || relfilenode == InvalidOid)
+       continue;
+ 
+     // Get the relation ID attached to this file node.
+-    relid = RelidByRelfilenode(tablespace, relfilenode);
++    relid = RelidByRelfilenumber(tablespace, relfilenode);
+     if (relid == InvalidOid)
+       continue;
+ 
+diff --git pg_extension/bao_planner.h pg_extension/bao_planner.h
+index c8d9253..026ea2f 100644
+--- pg_extension/bao_planner.h
++++ pg_extension/bao_planner.h
+@@ -209,6 +209,9 @@ static void set_arm_options(int arm) {
+ 
+ 
+ // Get a query plan for a particular arm.
++// PG13+ planners take the query text; bao_planner keeps it here for plan_arm.
++static const char* bao_query_string = NULL;
++
+ static PlannedStmt* plan_arm(int arm, Query* parse,
+                              int cursorOptions, ParamListInfo boundParams) {
+ 
+@@ -217,7 +220,7 @@ static PlannedStmt* plan_arm(int arm, Query* parse,
+ 
+   if (arm == -1) {
+     // Use whatever the user has set as the current configuration.
+-    plan = standard_planner(query_copy, cursorOptions, boundParams);
++    plan = standard_planner(query_copy, bao_query_string, cursorOptions, boundParams);
+     return plan;
+   }
+   
+@@ -225,7 +228,7 @@ static PlannedStmt* plan_arm(int arm, Query* parse,
+   // and invoke the PG planner.
+   save_arm_options({
+       set_arm_options(arm);
+-      plan = standard_planner(query_copy, cursorOptions, boundParams);
++      plan = standard_planner(query_copy, bao_query_string, cursorOptions, boundParams);
+     });
+ 
+   return plan;
+diff --git pg_extension/bao_util.h pg_extension/bao_util.h
+index 1368909..a712e51 100755
+--- pg_extension/bao_util.h
++++ pg_extension/bao_util.h
+@@ -76,7 +76,8 @@ static bool should_bao_optimize(Query* parse) {
+   if (parse->commandType != CMD_SELECT) return false; 
+ 
+   // Iterate over all the relations in this query.
+-  for (int i = 0; i < list_length(parse->rtable); i++) {
++  // rt_fetch is 1-based; PG13+ lists are arrays, so index 0 reads before the first entry.
++  for (int i = 1; i <= list_length(parse->rtable); i++) {
+     relid = rt_fetch(i, parse->rtable)->relid;
+     // A relid of zero seems to have a special meaning, and it causes
+     // get_rel_namespace or get_namespace_name to crash. Relid of zero
+diff --git pg_extension/main.c pg_extension/main.c
+index ecde3c9..2c24192 100755
+--- pg_extension/main.c
++++ pg_extension/main.c
+@@ -36,7 +36,7 @@ void _PG_fini(void);
+ //    for the query back to the Bao server.
+ // 4) The bao_ExplainOneQuery hook adds the Bao suggested hint and the reward
+ //    prediction to the EXPLAIN output of a query.
+-static PlannedStmt* bao_planner(Query *parse,
++static PlannedStmt* bao_planner(Query *parse, const char *query_string,
+                                 int cursorOptions, ParamListInfo boundParams);
+ static void bao_ExecutorStart(QueryDesc *queryDesc, int eflags);
+ static void bao_ExecutorEnd(QueryDesc *queryDesc);
+@@ -145,7 +145,7 @@ void _PG_fini(void) {
+   elog(LOG, "finished extension");
+ }
+ 
+-static PlannedStmt* bao_planner(Query *parse,
++static PlannedStmt* bao_planner(Query *parse, const char *query_string,
+                                 int cursorOptions,
+                                 ParamListInfo boundParams) {
+   // Bao planner. This is where we select a query plan.
+@@ -163,7 +163,7 @@ static PlannedStmt* bao_planner(Query *parse,
+ 
+   if (prev_planner_hook) {
+     elog(WARNING, "Skipping Bao hook, another planner hook is installed.");
+-    return prev_planner_hook(parse, cursorOptions,
++    return prev_planner_hook(parse, query_string, cursorOptions,
+                              boundParams);
+   }
+ 
+@@ -172,19 +172,20 @@ static PlannedStmt* bao_planner(Query *parse,
+   // enable_bao_selection here, because if enable_bao is on, we still need
+   // to attach a query plan to the query to record the reward later.
+   if (!should_bao_optimize(parse) || !enable_bao) {
+-    return standard_planner(parse, cursorOptions,
++    return standard_planner(parse, query_string, cursorOptions,
+                             boundParams);
+   }
+ 
+ 
+   t_start = clock();
++  bao_query_string = query_string;
+ 
+   // Call Bao query planning routine (in `bao_planner.h`).
+   plan = plan_query(parse, cursorOptions, boundParams);
+ 
+   if (plan == NULL) {
+     // something went wrong, default to the PG plan.
+-    return standard_planner(parse, cursorOptions, boundParams);
++    return standard_planner(parse, query_string, cursorOptions, boundParams);
+   }
+ 
+   // We need some way to associate this query with the BaoQueryInfo data.
+@@ -223,7 +224,7 @@ static void bao_ExecutorStart(QueryDesc *queryDesc, int eflags) {
+       MemoryContext oldcxt;
+       
+       oldcxt = MemoryContextSwitchTo(queryDesc->estate->es_query_cxt);
+-      queryDesc->totaltime = InstrAlloc(1, INSTRUMENT_TIMER);
++      queryDesc->totaltime = InstrAlloc(1, INSTRUMENT_TIMER, false);
+       MemoryContextSwitchTo(oldcxt);
+     }
+   }
+@@ -315,15 +316,15 @@ static void bao_ExplainOneQuery(Query* query, int cursorOptions, IntoClause* int
+   // here as a consequence.
+   
+   INSTR_TIME_SET_CURRENT(plan_start);
+-  plan = (planner_hook ? planner_hook(query, cursorOptions, params)
+-          : standard_planner(query, cursorOptions, params));
++  plan = (planner_hook ? planner_hook(query, queryString, cursorOptions, params)
++          : standard_planner(query, queryString, cursorOptions, params));
+   INSTR_TIME_SET_CURRENT(plan_duration);
+   INSTR_TIME_SUBTRACT(plan_duration, plan_start);
+     
+   if (!enable_bao) {
+     // Bao is disabled, do the deault explain thing.
+     ExplainOnePlan(plan, into, es, queryString,
+-                   params, queryEnv, &plan_duration);
++                   params, queryEnv, &plan_duration, NULL);
+     return;
+   }
+ 
+@@ -397,5 +398,5 @@ static void bao_ExplainOneQuery(Query* query, int cursorOptions, IntoClause* int
+   
+   // Do the deault explain thing.
+   ExplainOnePlan(plan, into, es, queryString,
+-                 params, queryEnv, &plan_duration);
++                 params, queryEnv, &plan_duration, NULL);
+ }
