@@ -7,3 +7,4 @@ estimates/*
 .DS_Store
 *.log
 !results/vanilla/**/*.log
+cpp/subplans
